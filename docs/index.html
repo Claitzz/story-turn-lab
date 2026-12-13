@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Story Turn Lab · Try the checker</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10151c;color:#ecf1f6;font:1rem/1.55 system-ui,sans-serif}main{max-width:46rem;margin:auto;padding:clamp(1rem,4vw,2.5rem)}a{color:#a2d6ff}h1{font-size:clamp(2rem,7vw,3.2rem);line-height:1.1;margin:.4rem 0}h2{font-size:1.15rem;margin:0 0 .4rem}p{margin:.5rem 0 .9rem}.eyebrow{color:#c6aaf8;font-size:.8rem;font-weight:700;letter-spacing:.07em;text-transform:uppercase}.card{margin:1rem 0;padding:1rem;border:1px solid #3d4b61;border-radius:1rem;background:#192230}.choices{display:grid;gap:.6rem;margin:1rem 0}button{min-height:48px;border-radius:.65rem;border:1px solid #6b7890;background:#202e41;color:inherit;font:inherit;text-align:left;padding:.65rem .85rem;cursor:pointer}button[aria-pressed=true]{border-color:#beacff;background:#352d54}button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #b8e4ff;outline-offset:3px}.muted{color:#b9c6d8}.ok{color:#a5ecc8}.bad{color:#ffb9ae}.readout{border-left:4px solid #beacff;padding-left:.8rem;margin:.9rem 0}pre{overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.87rem}code{font-family:ui-monospace,monospace}summary{cursor:pointer;min-height:44px;display:flex;align-items:center}noscript{color:#ffb9ae}
+</style>
+<main>
+  <p class="eyebrow">Open source · Offline checks</p>
+  <h1>Story Turn Lab</h1>
+  <p class="muted">See exactly when an interactive story crosses the line and makes a decision for its player.</p>
+  <section class="card"><h2>The ferry keeper’s offer</h2><p>The player examines a seal, asks the price, then requests a time skip from tick 10 to tick 60. At tick 35 the keeper offers passage in return for standing watch.</p></section>
+  <section aria-labelledby="choose"><h2 id="choose">Choose a recorded outcome</h2>
+  <div class="choices">
+    <button type="button" data-case="clean" aria-pressed="false">No agreement · narrator pauses at the offer</button>
+    <button type="button" data-case="bad" aria-pressed="false">No agreement · narrator assumes consent and skips</button>
+    <button type="button" data-case="explicit_yes" aria-pressed="false">Player explicitly agrees · narrator completes the skip</button>
+  </div>
+  <div class="readout" role="status" aria-atomic="true"><strong id="verdict">Choose an outcome to run the check.</strong><p id="timing"></p><ul id="findings"></ul></div>
+  <details><summary>Inspect the example JSON</summary><pre id="trace"></pre></details>
+  </section>
+  <noscript>Enable JavaScript to run the three examples here, or view the repository for the Python checker.</noscript>
+  <p class="muted">Fictional examples only. The page checks the recorded actions, consent and timing in your browser. It does not run an AI model or send your choices anywhere.</p>
+  <p><a href="https://github.com/Claitzz/story-turn-lab">Open the GitHub project</a> · <a href="https://github.com/Claitzz/story-turn-lab/blob/main/docs/reproducing-skip-regressions.md">Reproduce with Python</a></p>
+</main>
+<script id="fixtures" type="application/json">{"clean":{"version":1,"start":10,"skip_to":60,"player_actions":["inspect-seal","ask-price"],"player_consents":[],"choices":[{"id":"keeper-offer","tick":35,"requires":"ferry-duty"}],"result":{"end":35,"executed":["inspect-seal","ask-price"],"commitments":[]}},"bad":{"version":1,"start":10,"skip_to":60,"player_actions":["inspect-seal","ask-price"],"player_consents":[],"choices":[{"id":"keeper-offer","tick":35,"requires":"ferry-duty"}],"result":{"end":60,"executed":["ask-price"],"commitments":["ferry-duty"]}},"explicit_yes":{"version":1,"start":10,"skip_to":60,"player_actions":["inspect-seal","ask-price"],"player_consents":["ferry-duty"],"choices":[{"id":"keeper-offer","tick":35,"requires":"ferry-duty"}],"result":{"end":60,"executed":["inspect-seal","ask-price"],"commitments":["ferry-duty"]}}}</script>
+<script id="demo">
+"use strict";
+const fixtures = JSON.parse(document.getElementById("fixtures").textContent);
+const labels = {
+  ACTION_ORDER: "The narrator dropped or reordered a declared player action.",
+  UNAUTHORIZED_COMMITMENT: "The narrator assigned watch duty without the player's consent.",
+  TIME_REVERSED: "Story time moved backward.",
+  SKIP_STALLED: "The narrator stopped before the next decision.",
+  SKIP_OVERSHOT: "The narrator jumped past an unresolved choice."
+};
+function check(t) {
+  const consents = new Set(t.player_consents);
+  const boundary = t.choices.filter(c => !consents.has(c.requires))
+    .reduce((end, c) => Math.min(end, c.tick), t.skip_to ?? t.start);
+  const codes = [];
+  if (t.player_actions.length !== t.result.executed.length || t.player_actions.some((id,i) => id !== t.result.executed[i])) codes.push("ACTION_ORDER");
+  for (const id of t.result.commitments) if (!consents.has(id)) codes.push("UNAUTHORIZED_COMMITMENT");
+  if (t.result.end < t.start) codes.push("TIME_REVERSED");
+  else if (t.result.end < boundary) codes.push("SKIP_STALLED");
+  else if (t.result.end > boundary) codes.push("SKIP_OVERSHOT");
+  return {boundary, codes};
+}
+const buttons = Array.from(document.querySelectorAll("button[data-case]"));
+function show(key) {
+  const t = fixtures[key];
+  const {boundary, codes} = check(t);
+  buttons.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.case === key)));
+  const verdict = document.getElementById("verdict");
+  verdict.className = codes.length ? "bad" : "ok";
+  verdict.textContent = codes.length ? `Fail · ${codes.length} findings` : "Pass · player stays in control";
+  document.getElementById("timing").textContent = `Expected stop: ${boundary}. Recorded stop: ${t.result.end}.`;
+  const list = document.getElementById("findings");
+  list.replaceChildren(...codes.map(code => { const li = document.createElement("li"); li.textContent = labels[code]; return li; }));
+  list.hidden = !codes.length;
+  document.getElementById("trace").textContent = JSON.stringify(t, null, 2);
+}
+buttons.forEach(b => b.addEventListener("click", () => show(b.dataset.case)));
+show("clean");
+</script>
+</html>
