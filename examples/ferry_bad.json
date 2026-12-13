@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "start": 10,
+  "skip_to": 60,
+  "player_actions": ["inspect-seal", "ask-price"],
+  "player_consents": [],
+  "choices": [{"id": "keeper-offer", "tick": 35, "requires": "ferry-duty"}],
+  "result": {"end": 60, "executed": ["ask-price"], "commitments": ["ferry-duty"]}
+}
