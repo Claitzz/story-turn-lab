@@ -6,6 +6,9 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#10151c;color:#ecf1f6;font:1rem/1.55 system-ui,sans-serif}main{max-width:46rem;margin:auto;padding:clamp(1rem,4vw,2.5rem)}a{color:#a2d6ff}h1{font-size:clamp(2rem,7vw,3.2rem);line-height:1.1;margin:.4rem 0}h2{font-size:1.15rem;margin:0 0 .4rem}p{margin:.5rem 0 .9rem}.eyebrow{color:#c6aaf8;font-size:.8rem;font-weight:700;letter-spacing:.07em;text-transform:uppercase}.card{margin:1rem 0;padding:1rem;border:1px solid #3d4b61;border-radius:1rem;background:#192230}.choices{display:grid;gap:.6rem;margin:1rem 0}button{min-height:48px;border-radius:.65rem;border:1px solid #6b7890;background:#202e41;color:inherit;font:inherit;text-align:left;padding:.65rem .85rem;cursor:pointer}button[aria-pressed=true]{border-color:#beacff;background:#352d54}button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #b8e4ff;outline-offset:3px}.muted{color:#b9c6d8}.ok{color:#a5ecc8}.bad{color:#ffb9ae}.readout{border-left:4px solid #beacff;padding-left:.8rem;margin:.9rem 0}pre{overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.87rem}code{font-family:ui-monospace,monospace}summary{cursor:pointer;min-height:44px;display:flex;align-items:center}noscript{color:#ffb9ae}
 </style>
+<style>
+textarea{width:100%;min-height:12rem;padding:.75rem;border:1px solid #6b7890;border-radius:.65rem;background:#10151c;color:inherit;font:1rem ui-monospace,monospace}textarea:focus-visible{outline:3px solid #b8e4ff;outline-offset:2px}.form-actions{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:.7rem}
+</style>
 <main>
   <p class="eyebrow">Open source · Offline checks</p>
   <h1>Story Turn Lab</h1>
@@ -17,7 +20,14 @@
     <button type="button" data-case="bad" aria-pressed="false">No agreement · narrator assumes consent and skips</button>
     <button type="button" data-case="explicit_yes" aria-pressed="false">Player explicitly agrees · narrator completes the skip</button>
   </div>
-  <div class="readout" role="status" aria-atomic="true"><strong id="verdict">Choose an outcome to run the check.</strong><p id="timing"></p><ul id="findings"></ul></div>
+  <div class="readout" id="result" tabindex="-1" role="status" aria-atomic="true"><strong id="verdict">Choose an outcome to run the check.</strong><p id="timing"></p><ul id="findings"></ul></div>
+  <form id="custom-form" class="card">
+    <h2>Check your own trace</h2>
+    <p id="custom-help" class="muted">Paste version 1 JSON or load an example and edit it. Checks run locally. No uploads.</p>
+    <label for="custom-trace">Turn JSON</label>
+    <textarea id="custom-trace" maxlength="65536" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="custom-help"></textarea>
+    <div class="form-actions"><button type="submit">Check JSON</button><button type="button" id="load-example">Load example JSON</button></div>
+  </form>
   <details><summary>Inspect the example JSON</summary><pre id="trace"></pre></details>
   </section>
   <noscript>Enable JavaScript to run the three examples here, or view the repository for the Python checker.</noscript>
@@ -30,7 +40,7 @@
 const fixtures = JSON.parse(document.getElementById("fixtures").textContent);
 const labels = {
   ACTION_ORDER: "The narrator dropped or reordered a declared player action.",
-  UNAUTHORIZED_COMMITMENT: "The narrator assigned watch duty without the player's consent.",
+  UNAUTHORIZED_COMMITMENT: "The narrator added a commitment without the player's consent.",
   TIME_REVERSED: "Story time moved backward.",
   SKIP_STALLED: "The narrator stopped before the next decision.",
   SKIP_OVERSHOT: "The narrator jumped past an unresolved choice."
@@ -48,8 +58,68 @@ function check(t) {
   return {boundary, codes};
 }
 const buttons = Array.from(document.querySelectorAll("button[data-case]"));
-function show(key) {
-  const t = fixtures[key];
+function parseTrace(source) {
+  if (source.length > 65536) throw Error("Use at most 65,536 characters.");
+  let t;
+  try { t = JSON.parse(source); } catch { throw Error("Paste valid JSON."); }
+  // Syntax was verified by JSON.parse; inspect the tokens for overwritten keys.
+  const tokens = Array.from(source.matchAll(/"(?:\\.|[^"\\])*"|[{}\[\]:,]|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null/g), m => m[0]);
+  const scopes = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (token === "{" || token === "[") {
+      scopes.push(token === "{" ? new Set() : null);
+      if (scopes.length > 64) throw Error("JSON nesting exceeds 64 levels.");
+    } else if (token === "}" || token === "]") scopes.pop();
+    else if (token[0] === '"' && tokens[i + 1] === ":") {
+      const key = JSON.parse(token), keys = scopes[scopes.length-1];
+      if (keys.has(key)) throw Error("Duplicate JSON key: " + key);
+      keys.add(key);
+    } else if (/^-?\d/.test(token) && /[.eE]/.test(token)) {
+      throw Error("Use whole numbers without decimal points or exponents.");
+    }
+  }
+  const object = (o, keys, label) => {
+    const expected = keys.split(" ");
+    if (!o || typeof o !== "object" || Array.isArray(o) ||
+      Object.keys(o).length !== expected.length || expected.some(k => !Object.hasOwn(o,k)))
+      throw Error(label + " must contain exactly: " + keys);
+  };
+  const tick = (x, label) => {
+    if (!Number.isSafeInteger(x) || x < 0) throw Error(label + " must be a nonnegative safe integer.");
+  };
+  const name = (x, label) => {
+    if (typeof x !== "string" || !x || x.trim() !== x) throw Error(label + " must be a nonempty trimmed string.");
+  };
+  const names = (xs, label) => {
+    if (!Array.isArray(xs)) throw Error(label + " must be an array.");
+    xs.forEach(x => name(x,label));
+    if (new Set(xs).size !== xs.length) throw Error(label + " must contain unique IDs.");
+  };
+  object(t,"version start skip_to player_actions player_consents choices result","Trace");
+  if (t.version !== 1) throw Error("version must be 1.");
+  tick(t.start,"start");
+  if (t.skip_to !== null) {
+    tick(t.skip_to,"skip_to");
+    if (t.skip_to < t.start) throw Error("skip_to cannot precede start.");
+  }
+  names(t.player_actions,"player_actions");
+  names(t.player_consents,"player_consents");
+  object(t.result,"end executed commitments","result");
+  tick(t.result.end,"result.end");
+  names(t.result.executed,"result.executed");
+  names(t.result.commitments,"result.commitments");
+  if (!Array.isArray(t.choices)) throw Error("choices must be an array.");
+  const ids = new Set();
+  for (const c of t.choices) {
+    object(c,"id tick requires","Choice");
+    name(c.id,"choice.id"); name(c.requires,"choice.requires"); tick(c.tick,"choice.tick");
+    if (ids.has(c.id) || c.tick < t.start) throw Error("Choice IDs must be unique and choice ticks cannot precede start.");
+    ids.add(c.id);
+  }
+  return t;
+}
+function show(t,key) {
   const {boundary, codes} = check(t);
   buttons.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.case === key)));
   const verdict = document.getElementById("verdict");
@@ -61,7 +131,26 @@ function show(key) {
   list.hidden = !codes.length;
   document.getElementById("trace").textContent = JSON.stringify(t, null, 2);
 }
-buttons.forEach(b => b.addEventListener("click", () => show(b.dataset.case)));
-show("clean");
+buttons.forEach(b => b.addEventListener("click", () => show(fixtures[b.dataset.case],b.dataset.case)));
+const input = document.getElementById("custom-trace");
+document.getElementById("load-example").addEventListener("click", () => {
+  input.value = JSON.stringify(fixtures.clean,null,2);
+});
+document.getElementById("custom-form").addEventListener("submit", event => {
+  event.preventDefault();
+  try { show(parseTrace(input.value),null); } catch (error) {
+    buttons.forEach(b => b.setAttribute("aria-pressed","false"));
+    const verdict = document.getElementById("verdict");
+    verdict.className = "bad";
+    verdict.textContent = "Invalid input · " + error.message;
+    document.getElementById("timing").textContent = "";
+    document.getElementById("trace").textContent = "";
+    const list = document.getElementById("findings");
+    list.replaceChildren();
+    list.hidden = true;
+  }
+  document.getElementById("result")?.focus();
+});
+show(fixtures.clean,"clean");
 </script>
 </html>

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "start": 0,
+  "skip_to": 52,
+  "player_actions": ["issue-standing-routine-orders"],
+  "player_consents": ["keep-lanterns-burning"],
+  "choices": [
+    {"id": "keeper-asks-about-existing-lantern-order", "tick": 12, "requires": "keep-lanterns-burning"},
+    {"id": "hero-reads-windmill-supply-report", "tick": 32, "requires": "authorize-supply-purchase"}
+  ],
+  "result": {"end": 12, "executed": ["issue-standing-routine-orders"], "commitments": []}
+}

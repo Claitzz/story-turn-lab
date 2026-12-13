@@ -7,6 +7,10 @@ past (or stalls before) the first actionable player choice.
 
 ## Try it
 
+- [Browser demo](https://claitzz.github.io/story-turn-lab/): run an example or paste your own version 1 JSON. The input stays in the browser. Use the Python CLI below for offline or automated checks.
+- [Timed report regression](docs/timed-report.md): a reproducible example that distinguishes useful time compression from a stall.
+
+
 Python 3.9+, standard library only. On Windows use `py -3` if necessary.
 
 ```sh
@@ -15,6 +19,7 @@ python3 story_turn_lab.py examples/ferry_clean.json
 python3 story_turn_lab.py examples/ferry_bad.json
 # ACTION_ORDER, UNAUTHORIZED_COMMITMENT, SKIP_OVERSHOT
 python3 -m unittest -v
+node test_browser_demo.cjs  # optional; checks the embedded browser controller
 ```
 
 Exit code **0** means the trace passed, **1** means a rule failed, and **2**
