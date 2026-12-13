@@ -47,4 +47,11 @@ for (const bad of ["{", '{"version":1,"version":1}', JSON.stringify({...clean,ex
 }
 fields["load-example"].listeners.click();
 assert.deepEqual(JSON.parse(fields["custom-trace"].value),clean);
-console.log("Demo: three presets match the Python CLI; custom pass/fail, six invalid traces and reset pass.");
+assert.match(fields.verdict.textContent, /^Pass/);
+assert.match(fields.timing.textContent, /Expected stop: 35.*35/);
+assert.equal(fields.findings.items.length,0);
+const max = Number.MAX_SAFE_INTEGER;
+const edge = {...clean,start:max,skip_to:max,choices:[],result:{...clean.result,end:max}};
+assert.match(check(JSON.stringify(edge)), /^Pass/);
+assert.match(check(JSON.stringify({...edge,start:max+1})), /9007199254740991/);
+console.log("Demo: three presets match the Python CLI; custom pass/fail, invalid input, tick bounds and immediate reset pass.");

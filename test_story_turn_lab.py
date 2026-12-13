@@ -65,6 +65,23 @@ class StoryTurnTests(unittest.TestCase):
         with self.assertRaises(InputError):
             check(self.modified(version=2))
 
+    def test_ticks_match_browser_safe_integer_range(self):
+        maximum = 9_007_199_254_740_991
+        sample = self.modified(start=maximum, skip_to=maximum, choices=[])
+        sample["result"]["end"] = maximum
+        self.assertEqual(check(sample), [])
+        for field in ("start", "skip_to", "result.end", "choice.tick"):
+            with self.subTest(field=field):
+                trace = copy.deepcopy(sample)
+                if field == "result.end":
+                    trace["result"]["end"] = maximum + 1
+                elif field == "choice.tick":
+                    trace["choices"] = [{"id": "late", "tick": maximum + 1, "requires": "permission"}]
+                else:
+                    trace[field] = maximum + 1
+                with self.assertRaisesRegex(InputError, "9007199254740991"):
+                    check(trace)
+
     def test_cli(self):
         for path, status in (("ferry_clean.json", 0), ("ferry_bad.json", 1), ("missing.json", 2)):
             with self.subTest(path=path):

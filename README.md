@@ -9,6 +9,7 @@ past (or stalls before) the first actionable player choice.
 
 - [Browser demo](https://claitzz.github.io/story-turn-lab/): run an example or paste your own version 1 JSON. The input stays in the browser. Use the Python CLI below for offline or automated checks.
 - [Timed report regression](docs/timed-report.md): a reproducible example that distinguishes useful time compression from a stall.
+- [Download the latest release](https://github.com/Claitzz/story-turn-lab/releases/latest): under **Assets**, choose **Source code (zip)** and extract it. Open a terminal in the extracted folder for the commands below. For local browser testing, open `docs/index.html` in Chrome or Edge (use a local HTTP server if your browser blocks scripts on local files).
 
 
 Python 3.9+, standard library only. On Windows use `py -3` if necessary.
@@ -30,7 +31,7 @@ means malformed input, a read error, or invalid CLI usage.
 | Field | Meaning |
 | --- | --- |
 | `version` | Integer `1`. |
-| `start`, `skip_to` | Nonnegative clock ticks, `skip_to` not before `start`. Use `null` if no time skip was requested. |
+| `start`, `skip_to` | Clock ticks, `skip_to` not before `start`. Use `null` if no time skip was requested. |
 | `player_actions` | Ordered IDs for the player's explicitly declared attempts. Use distinct occurrence IDs for repeated actions, and record an attempt even when it fails in the fiction. |
 | `player_consents` | IDs for explicitly authorized commitments or decisions already resolved by the player for this turn. Silence and a generic time skip add no IDs. |
 | `choices` | Visible, actionable player decisions; each entry has unique `id`, `tick` at or after start, and `requires`, the consent ID that resolves it. Don't include offscreen events as player choices. |
@@ -40,6 +41,16 @@ A skip must finish at its requested target unless an unresolved choice falls
 first. If there is no skip, this checker models a zero-time snapshot, not
 arbitrary action durations. JSON keys and IDs within each list must be unique;
 unknown fields are rejected. Use the same timeline unit everywhere.
+
+All clock values (`start`, `skip_to` when present, choice `tick`, and result
+`end`) are integers from **0 to 9007199254740991** inclusive. This common limit
+keeps the Python CLI and the browser from disagreeing about precision.
+
+To record your first turn, start from [this small JSON example](examples/ferry_clean.json).
+Replace the declared action IDs with your own, write down consent only when it
+was explicit, and record the first decision the player actually sees in
+`choices`. In `result`, enter what the narrator actually did, not what you
+expected. Run the checker on that copy.
 
 Use independently annotated traces to compare engine versions. This checks
 claims in the recorded trace, not prose, hidden world state or a running

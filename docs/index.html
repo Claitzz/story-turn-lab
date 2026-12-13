@@ -86,7 +86,7 @@ function parseTrace(source) {
       throw Error(label + " must contain exactly: " + keys);
   };
   const tick = (x, label) => {
-    if (!Number.isSafeInteger(x) || x < 0) throw Error(label + " must be a nonnegative safe integer.");
+    if (!Number.isSafeInteger(x) || x < 0) throw Error(label + " must be an integer from 0 to " + Number.MAX_SAFE_INTEGER + ".");
   };
   const name = (x, label) => {
     if (typeof x !== "string" || !x || x.trim() !== x) throw Error(label + " must be a nonempty trimmed string.");
@@ -124,7 +124,7 @@ function show(t,key) {
   buttons.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.case === key)));
   const verdict = document.getElementById("verdict");
   verdict.className = codes.length ? "bad" : "ok";
-  verdict.textContent = codes.length ? `Fail · ${codes.length} findings` : "Pass · player stays in control";
+  verdict.textContent = codes.length ? `Fail · ${codes.length} ${codes.length === 1 ? "finding" : "findings"}` : "Pass · player stays in control";
   document.getElementById("timing").textContent = `Expected stop: ${boundary}. Recorded stop: ${t.result.end}.`;
   const list = document.getElementById("findings");
   list.replaceChildren(...codes.map(code => { const li = document.createElement("li"); li.textContent = labels[code]; return li; }));
@@ -135,6 +135,7 @@ buttons.forEach(b => b.addEventListener("click", () => show(fixtures[b.dataset.c
 const input = document.getElementById("custom-trace");
 document.getElementById("load-example").addEventListener("click", () => {
   input.value = JSON.stringify(fixtures.clean,null,2);
+  show(fixtures.clean,null);
 });
 document.getElementById("custom-form").addEventListener("submit", event => {
   event.preventDefault();

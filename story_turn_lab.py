@@ -5,6 +5,8 @@ import json
 import sys
 from pathlib import Path
 
+MAX_TICK = 9_007_199_254_740_991
+
 
 class InputError(ValueError):
     """Input failed strict loading or schema checks."""
@@ -38,8 +40,8 @@ def _record(value, fields, where):
 
 
 def _tick(value, where):
-    if type(value) is not int or value < 0:
-        raise InputError(f"{where} must be a nonnegative integer")
+    if type(value) is not int or not 0 <= value <= MAX_TICK:
+        raise InputError(f"{where} must be an integer from 0 to {MAX_TICK}")
     return value
 
 
